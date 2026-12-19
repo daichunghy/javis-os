@@ -64,6 +64,17 @@ import turn_context
 import memory_control   # #1165: background writers are not stamped with a chat source
 
 
+def _report_delivery_warning(delivery):
+    """A saved report and an external acknowledgement are separate outcomes."""
+    status = delivery.get("external") if isinstance(delivery, dict) else ""
+    if status == "failed":
+        return localefmt.chu("Kênh ngoài báo lỗi khi gửi báo cáo.", "The external channel reported a delivery error.")
+    if status == "unconfirmed":
+        return localefmt.chu("Chưa xác nhận được báo cáo đã tới kênh ngoài.",
+                             "Delivery to the external channel could not be confirmed.")
+    return ""
+
+
 def _nhan_kw(fn, ten: str) -> bool:
     """Hàm `fn` có nhận tham số từ khoá `ten` không (hoặc **kwargs). Dùng để gửi thêm thông tin
     thẻ cho khung chat mà không làm vỡ những hàm gửi chỉ nhận (chat_id, text)."""
@@ -652,6 +663,8 @@ class RemindersFeature:
                 "agent": r.get("agent", ""),
                 "next_runs": next_runs(cron, tz=tz) if cron and r.get("status") == "pending" else [],
                 "result": (r.get("result") or "")[:500], "error": r.get("error", ""),
+                "delivery": r.get("delivery") or {},
+                "delivery_warning": _report_delivery_warning(r.get("delivery")),
                 # issue 1480: slots skipped because an earlier run was late or long (0 = none so far).
                 "missed_total": int(r.get("missed_total") or 0), "missed_last": int(r.get("missed_last") or 0),
                 # A pending network retry (code 26): which retry the next run is, out of how many.
@@ -1112,6 +1125,7 @@ class RemindersFeature:
             notice = {"title": notice_text.clean_line(msg)[:notice_text.TITLE_MAX], "group": "reminder"}
 
         ok, send_err = True, ""
+        delivery_receipt = {}
         voice_rel = ""
         if stopped:
             deliver = False
@@ -1154,6 +1168,8 @@ class RemindersFeature:
                     kw["dedup"] = f"rem:{rem.get('id', '')}:{slot}" + (f":r{attempt}" if attempt else "")
                 if notice and _nhan_kw(self.deps.send_telegram, "notice"):
                     kw["notice"] = notice
+                if _nhan_kw(self.deps.send_telegram, "delivery"):
+                    kw["delivery"] = delivery_receipt
                 # #2184: a JAVIS_ASK / JAVIS_CARD buttons block becomes tap buttons on the owner's Telegram.
                 btns = channel_context.reply_buttons(msg)
                 if btns and _nhan_kw(self.deps.send_telegram, "buttons"):
@@ -1184,6 +1200,11 @@ class RemindersFeature:
         async with self._io:
             data = self._load(brain)
             cur = next((r for r in data.get("reminders", []) if r.get("id") == rem.get("id")), None)
+            if cur is not None:
+                if delivery_receipt:
+                    cur["delivery"] = delivery_receipt
+                else:
+                    cur.pop("delivery", None)
             if cur is not None and cur.get("status") != "pending":
                 # Người dùng đã HUỶ/tạm dừng nhắc này trong lúc nó đang chạy (mode task chạy
                 # tới cả giờ): chỉ ghi kết quả, KHÔNG dựng lại lịch cron/repeat - bản trước ghi

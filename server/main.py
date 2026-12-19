@@ -18913,7 +18913,7 @@ def _account_report_route(owner_chat, brain, user) -> dict:
 async def _notify_owner(owner_chat, text, *, kind="answer", label="", source="",
                         quiet=False, ngan="", viec=None, web="", card="", brain="", dedup="",
                         level="", group="", title="", summary="", in_chat=True, buttons=None,
-                        user_id=None) -> tuple:
+                        user_id=None, delivery=None) -> tuple:
     """Báo cáo cho NGƯỜI YÊU CẦU loop/task (mặc định của Javis). Quy tắc:
       - `user_id`: the account the report is for; left out, whoever is acting (a background job reports as the
         account that queued it, see TaskRunner._report). A report for an account that is not the owner goes to
@@ -19000,6 +19000,20 @@ async def _notify_owner(owner_chat, text, *, kind="answer", label="", source="",
                                     source=source, quiet=quiet, brain=route.get("brain") or "", dedup=dedup,
                                     routing=route.get("routing") or "", decision=dec, title=title, summary=summary,
                                     push_body=push_body, user_id=to)
+    # Filing a copy is not an acknowledgement from another channel.
+    ext = route.get("external") or ""
+    if delivery is not None:
+        inbox_status = "unconfirmed"
+        if vao_hom:
+            if vao_hom.get("duplicate"):
+                inbox_status = "previously_saved"
+            elif vao_hom.get("dropped"):
+                inbox_status = "disabled"
+            else:
+                inbox_status = "saved"
+        delivery.update(inbox=inbox_status,
+                        web="unconfirmed" if chat and in_chat else "not_requested",
+                        external="unconfirmed" if ext else "not_requested")
     if vao_hom and vao_hom.get("duplicate"):
         return True, ""   # filed before: a retry must not post or ring a second time
     if vao_hom and vao_hom.get("dropped") and not chat and not route.get("external"):
@@ -19021,10 +19035,13 @@ async def _notify_owner(owner_chat, text, *, kind="answer", label="", source="",
             mark = ""
         ok, err = await _gui_qua_kenh(f"{WEB_CHAT_PREFIX}{chat}", text + mark, ngan=ngan, viec=viec,
                                       web=(web + mark) if web else web, card=card, buttons=buttons)
-    ext = route.get("external") or ""
+        if delivery is not None:
+            delivery["web"] = "acknowledged" if ok else "failed"
     if ext:
         # Each channel on its own: one that fails does not stop the other or lose the report.
         ok2, err2 = await _gui_qua_kenh(ext, text, ngan=ngan, viec=viec, web=web, card=card, buttons=buttons)
+        if delivery is not None:
+            delivery["external"] = "acknowledged" if ok2 else "failed"
         ok, err = (ok or ok2), (err if ok2 else (err2 or err))
     if ok or not vao_hom:
         return ok, ("" if ok else err)
@@ -19335,7 +19352,7 @@ def _notify_live_warn() -> str:
 
 
 async def _bao_nhac_hen(chat_id, text, viec=None, web="", brain="", dedup="", notice=None, in_chat=True,
-                        buttons=None) -> tuple:
+                        buttons=None, delivery=None) -> tuple:
     """Đường BÁO của nhắc hẹn. Cùng chữ ký (chat_id, text) -> (ok, err) như `_tg_send_to` cũ,
     nhưng đi qua `_notify_owner` nên nhắc hẹn được đúng ba thứ mà trước đây nó không có:
     hòm thư ở server, đẩy về khung chat web khi chat_id là "web:<sid>", và thông báo đẩy.
@@ -19347,7 +19364,7 @@ async def _bao_nhac_hen(chat_id, text, viec=None, web="", brain="", dedup="", no
                                viec=viec, web=web, brain=brain, dedup=dedup,
                                level=str(n.get("level") or ""), group=str(n.get("group") or ""),
                                title=str(n.get("title") or ""), summary=str(n.get("summary") or ""),
-                               in_chat=in_chat, buttons=buttons)
+                               in_chat=in_chat, buttons=buttons, delivery=delivery)
 
 
 async def _voice_note_rel(brain, text) -> str:

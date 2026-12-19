@@ -161,7 +161,9 @@
           date: ts.date, time: ts.time, rep: "", mode: r.mode === "notify" ? "remind" : "do", result: r.result || "", reason: "",
           at: r.fired_at || 0, raw: r });
       }
-      log.push({ at: r.fired_at || 0, title: title, text: r.result || r.error || "", who: hwho, ok: r.status === "done", ref: "rh:" + r.id });
+      log.push({ at: r.fired_at || 0, title: title,
+        text: [r.delivery_warning, r.result || r.error].filter(Boolean).join("\n"),
+        who: hwho, ok: r.status === "done" && !r.delivery_warning, ref: "rh:" + r.id });
       if (r.status === "failed") fails.push({ id: "rf:" + r.id, ref: "rh:" + r.id, title: title, at: r.fired_at || now, why: r.error || "", open: false });
     });
     ((src.watch && src.watch.watches) || []).forEach(function (w) {
@@ -1331,6 +1333,8 @@
       : it.st === "done" ? (it.result || tw("nv.log.empty")) : it.st === "ask" ? (it.reason || tw("nv.st.ask")) : it.st === "calm" ? (it.reason || tw("nv.st.calm"))
       : it.st === "run" ? tw("nv.st.run") : it.st === "cancel" ? tw("nv.st.cancel") : it.st === "queue" ? tw("nv.prog.queue") : tw("nv.prog.sched");
     var warn = it.unverified ? '<div class="nv-note c-ask">' + esc(tw("nv.acc.unverified")) + "</div>" : "";
+    var deliveryWarning = it.src === "reminder" && (it.raw || {}).delivery_warning;
+    if (deliveryWarning) warn += '<div class="nv-note c-ask">' + esc(deliveryWarning) + "</div>";
     h += '<div class="nv-sec2"><div class="nv-cap">' + esc(it.st === "done" ? tw("nv.cap.result") : it.blockKind === "acceptance_failed" && it.st === "ask" ? tw("nv.acc.cap") : tw("nv.cap.progress")) + '</div>' + warn + '<div class="nv-res">' + esc(prog) + "</div>" + (acts ? '<div class="nv-acts">' + acts + "</div>" : "") + "</div>";
     // 2026-11-21: steps only the owner can do (listen, approve, upload a file past a tool's cap), set aside by the
     // specifier or the checker instead of failing the job over them.
