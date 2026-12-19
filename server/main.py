@@ -2001,7 +2001,7 @@ async def root(request: Request = None):
     # này LUÔN đúng, kể cả khi mọi file JS quanh nó đã cũ - đó chính là điểm tựa để
     # freshness.js phát hiện ra chuyện đó.
     # Operator theme (STATE_DIR/branding/theme.css): outside the code tree, survives updates.
-    html = _inject_brand_theme(html)
+    html = _inject_brand_tab_title(_inject_brand_theme(html))
     member = _page_member(request)
     moc = ('<script id="javis-fresh" type="application/json">'
            # `up` (2026-11-09): seconds since this server process started; the start-up screen says a fresh restart
@@ -9944,6 +9944,13 @@ async def settings_set(section: str = Form(...), data: str = Form("{}")):
         # Issue #2045: chats put in the project they clearly belong to, by themselves (project_match). Default off.
         if "auto_project" in patch:
             cfg.setdefault("chat", {})["auto_project"] = bool(patch["auto_project"])
+    elif section == "branding":
+        if not isinstance(patch, dict) or not isinstance(patch.get("tab_title"), str):
+            return JSONResponse({"ok": False, "error": localefmt.chu(
+                "Tiêu đề tab phải là văn bản.", "The tab title must be text.")}, status_code=400)
+        tab_title = _normalize_brand_tab_title(patch["tab_title"])
+        cfgmod.update_settings({"branding": {"tab_title": tab_title}})
+        return {"ok": True, "tab_title": tab_title}
     elif section == "general":
         if "workspace_name" in patch:
             cfg["workspace_name"] = patch["workspace_name"] or "Javis OS"
@@ -23074,6 +23081,21 @@ def _current_logo_file():
 
 _BRAND_THEME_MAX_BYTES = 512 * 1024
 _BRAND_THEME_MODE_RE = re.compile(r"/\*\s*javis-default-mode:\s*(light|dark|auto)\s*\*/")
+
+
+def _normalize_brand_tab_title(value) -> str:
+    if not isinstance(value, str):
+        return ""
+    return " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", value).split())[:80].rstrip()
+
+
+def _inject_brand_tab_title(html: str) -> str:
+    """An opt-in public branding label, never the private workspace name."""
+    branding = cfgmod.read_settings().get("branding") or {}
+    title = _normalize_brand_tab_title(branding.get("tab_title")) if isinstance(branding, dict) else ""
+    if not title:
+        return html
+    return html.replace("<title>Javis OS</title>", "<title>" + html_mod.escape(title) + "</title>", 1)
 
 
 def _brand_theme_file():

@@ -12,6 +12,9 @@
   var _domCache = null;      // JSON /domain/status lần vẽ gần nhất; null = chưa vẽ lần nào
   var _logoCustom = null;    // true/false = đang dùng ảnh riêng / ảnh mặc định; null = chưa biết
 
+  var titleRevision = 0;
+  var titleStatus = null;
+
   function setStatus(id, msg, isErr) {
     var el = $(id);
     if (!el) return;
@@ -281,14 +284,52 @@
     finally { if (tog) tog.disabled = false; }
   }
 
+  function setTitleStatus(key, isErr) {
+    titleStatus = { key: key, isErr: isErr };
+    setStatus("brandTabTitleStatus", window.t(key), isErr);
+  }
+
+  async function saveTabTitle() {
+    var input = $("brandTabTitle");
+    var button = $("brandTabTitleSave");
+    if (!input || !button || button.disabled) return;
+    var fd = new FormData();
+    fd.append("section", "branding");
+    fd.append("data", JSON.stringify({ tab_title: input.value }));
+    titleRevision++;
+    button.disabled = input.disabled = true;
+    setTitleStatus("settings.saving", false);
+    try {
+      var r = await fetch("/settings", { method: "POST", body: fd });
+      var j = await r.json();
+      if (!r.ok || !j.ok || typeof j.tab_title !== "string") {
+        setTitleStatus("brand.tab_title_failed", true);
+        return;
+      }
+      titleRevision++;
+      input.value = j.tab_title;
+      document.title = j.tab_title || "Javis OS";
+      setTitleStatus("brand.tab_title_saved", false);
+    } catch (e) {
+      setTitleStatus("brand.tab_title_failed", true);
+    } finally {
+      button.disabled = input.disabled = false;
+    }
+  }
+
   // Nạp giá trị hiện tại khi mở Cài đặt.
   async function loadExtras() {
+    var titleAtStart = titleRevision;
     try {
       var r = await fetch("/settings");
       var j = await r.json();
       var dom = (j.domain || {}).custom || "";
       var di = $("setDomain"); if (di) di.value = dom;
       var b = j.branding || {};
+      var title = $("brandTabTitle");
+      if (r.ok && title && !title.disabled && titleAtStart === titleRevision) {
+        title.value = typeof b.tab_title === "string" ? b.tab_title : "";
+      }
       _logoCustom = !!b.logo_ext;
       setStatus("brandLogoStatus", _logoCustom ? window.t("brand.using_custom_image") : window.t("brand.using_default_image"), false);
       // No domain: still ask the server once, it may offer this VPS's free Hostinger name (0.302.0).
@@ -309,6 +350,16 @@
     });
     var lr = $("brandLogoReset");
     if (lr) lr.addEventListener("click", resetLogo);
+
+    var tabTitle = $("brandTabTitle");
+    var tabTitleSave = $("brandTabTitleSave");
+    if (tabTitleSave) tabTitleSave.addEventListener("click", saveTabTitle);
+    if (tabTitle) {
+      tabTitle.addEventListener("input", function () { titleRevision++; });
+      tabTitle.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); saveTabTitle(); }
+      });
+    }
 
     var sd = $("saveDomain");
     if (sd) sd.addEventListener("click", saveDomain);
@@ -345,6 +396,7 @@
       setStatus("brandLogoStatus", _logoCustom ? window.t("brand.using_custom_image") : window.t("brand.using_default_image"), false);
     }
     if (_domCache) renderDomainStatus(_domCache);
+    if (titleStatus) setTitleStatus(titleStatus.key, titleStatus.isErr);
   });
 
   // Cho trang Cài đặt (console.js) gọi nạp lại giá trị avatar/tên miền khi mở trang.

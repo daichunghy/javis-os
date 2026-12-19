@@ -39,7 +39,7 @@ _DEFAULT = {
     "auth": {"username": "", "password_hash": "", "salt": "",
              "totp": {"enabled": False, "secret": "", "recovery": [], "last_step": 0}},
     # Logo/avatar hiển thị (góc trên, thanh bên, màn đăng nhập). logo_ext rỗng = dùng ảnh mặc định.
-    "branding": {"logo_ext": "", "logo_v": 0},
+    "branding": {"logo_ext": "", "logo_v": 0, "tab_title": ""},
     # Tên miền riêng cho HTTPS tự động (Caddy On-Demand TLS hỏi /tls-check trước khi xin cert).
     "domain": {"custom": ""},
     # Ngôn ngữ và locale. TÁCH BA BIẾN có chủ ý (spec đa ngôn ngữ mục 4.1):
